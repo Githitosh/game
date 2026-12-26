@@ -26,13 +26,10 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 #hud[hidden]{display:none}
 #hud .num{font-size:40px;font-variant-numeric:tabular-nums}
 #hud .num small{font-size:18px;margin-left:3px}
-#stage{color:var(--soft);font-size:14px}
 #lives{display:flex;gap:6px;margin-left:auto;height:44px;align-items:center}
 #lives svg{width:30px;height:22px;transition:opacity .3s}
 #lives svg.lost{opacity:.22}
 #pause{pointer-events:auto;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--bg);display:grid;place-items:center;padding:0}
-#toast{position:absolute;left:0;right:0;top:92px;text-align:center;font:500 26px/1.3 "Hiragino Mincho ProN","Yu Mincho","MS PMincho",serif;opacity:0;transform:translateY(-6px);transition:opacity .35s,transform .35s;pointer-events:none}
-#toast.on{opacity:1;transform:none}
 #panel{position:absolute;inset:0 0 26%;display:grid;place-items:center;padding:16px;pointer-events:none;text-align:center}
 #panel[hidden]{display:none}
 #panel>div{max-width:400px;padding:44px 18px;background:radial-gradient(closest-side,var(--bg) 62%,var(--clear))}
@@ -48,11 +45,10 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 <main id="game">
   <canvas id="cv" aria-label="雪が降る中を亀が左右に歩くゲーム画面"></canvas>
   <div id="hud" hidden>
-    <div><div class="num"><span id="time">0</span><small>秒</small></div><div id="stage">ちらちら</div></div>
+    <div><div class="num"><span id="time">0</span><small>秒</small></div></div>
     <div id="lives" role="img" aria-label="のこり3回"></div>
     <button id="pause" aria-label="一時停止"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3.4" height="12" rx="1"/><rect x="9.6" y="2" width="3.4" height="12" rx="1"/></svg></button>
   </div>
-  <div id="toast" role="status"></div>
   <div id="panel"><div>
     <h1 id="head">雪よけ亀</h1>
     <p id="result" class="num" hidden></p>
@@ -71,7 +67,6 @@ const calm=matchMedia('(prefers-reduced-motion:reduce)'),mq=matchMedia('(prefers
 const RATE0=1.2, RATE_UP=.045, RATE_MAX=7.5;      // 1秒に降る雪の数（幅390pxあたり）: 最初・増え方・上限
 const GUST_GAP=[9,16], GUST_LEN=[2.8,4.6], GUST_POWER=[90,190]; // 風の間隔(秒)・長さ(秒)・強さ
 const SPEED=290, LIVES=3;                          // 亀の速さ・当たってよい回数
-const STAGES=[[0,'ちらちら'],[15,'しんしん'],[35,'どかどか'],[60,'大雪'],[90,'猛吹雪']];
 
 const LIGHT={sky:['#ffffff','#f1f7ff'],hill:['#eef4fc','#e3edf9'],tree:'#d3e0f1',fleck:'#b3c7e6',snow:'#86a8dc',snowHi:'#b9cff0',bank:['#f0f5fd','#c9dbf4'],edge:'#b9cdea',grain:'#a9c2e6',cap:'#ffffff',capEdge:'#b4c9e8',streak:'#9db9e2',hint:'#6d8cbc',shade:'#8fa9cf66'};
 const DARK={sky:['#101a30','#2a3d68'],hill:['#22335a','#2c406c'],tree:'#1b2a4c',fleck:'#5d76a8',snow:'#e2ecfd',snowHi:'#ffffff',bank:['#dbe6f8','#8ea9d3'],edge:'#f2f7ff',grain:'#7d99c6',cap:'#ffffff',capEdge:'#a9c0e4',streak:'#8fabd8',hint:'#3d5684',shade:'#33466f66'};
@@ -79,7 +74,7 @@ const DARK={sky:['#101a30','#2a3d68'],hill:['#22335a','#2c406c'],tree:'#1b2a4c',
 let W=0,H=0,K=1,G=0,P=LIGHT,back,spr=[],flk=[],grain;
 const N=72,hgt=new Float32Array(N+1);
 let mode='title',t=0,lives=LIVES,dodged=0,inv=0,hide=0,x=0,vx=0,dir=1,face=1,walk=0,ty=0,tilt=0,blink=2;
-let snow=[],puffs=[],flecks=[],streaks=[],spawn=0,wind=0,windTo=0,gust=0,nextGust=11,stage=0,shake=0,clock=0,roam=0,best=0;
+let snow=[],puffs=[],flecks=[],streaks=[],spawn=0,wind=0,windTo=0,gust=0,nextGust=11,shake=0,clock=0,roam=0,best=0;
 try{best=+localStorage.getItem('yukiyoke-kame-best')||0}catch{}
 
 /* ---- 絵の準備 ---- */
@@ -128,16 +123,13 @@ function puff(px,py,n,sp){for(let i=0;i<n;i++){const a=rnd(-Math.PI,0);puffs.pus
 /* ---- 動き ---- */
 const held=new Map(),keys=new Set();
 const steer=()=>{const k=(keys.has(1)?1:0)-(keys.has(-1)?1:0);return k||[...held.values()].pop()||0};
-let hs=0;
-function say(s,ms=1500){$('toast').textContent=s;$('toast').classList.add('on');clearTimeout(hs);hs=setTimeout(()=>$('toast').classList.remove('on'),ms)}
 function step(dt){
   clock+=dt;const play=mode==='play',over=mode==='over';
   if(play){t+=dt;
-    let s=0;STAGES.forEach(([a],i)=>{if(t>=a)s=i});if(s!==stage){stage=s;$('stage').textContent=STAGES[s][1];say(STAGES[s][1])}
     const sec=String(Math.floor(t));if($('time').textContent!==sec)$('time').textContent=sec}
   // 風
   if(gust>0){gust-=dt;if(gust<=0){windTo=0;nextGust=rnd(...GUST_GAP)}}
-  else if((nextGust-=dt)<=0&&!over){const d=Math.random()<.5?-1:1;gust=rnd(...GUST_LEN);windTo=d*rnd(...GUST_POWER)*(.75+Math.min(t,90)/180);if(play)say(d>0?'風が吹く →':'← 風が吹く',1700)}
+  else if((nextGust-=dt)<=0&&!over){const d=Math.random()<.5?-1:1;gust=rnd(...GUST_LEN);windTo=d*rnd(...GUST_POWER)*(.75+Math.min(t,90)/180);}
   wind+=(windTo-wind)*Math.min(1,dt*1.5);
   if(Math.abs(windTo)>1&&Math.random()<dt*7*W/390){const d=Math.sign(windTo);streaks.push({x:d>0?-90:W+90,y:rnd(H*.12,G-40),d,v:rnd(420,640),n:rnd(60,130),c:Math.random()<.35})}
   streaks=streaks.filter(s=>(s.x+=s.d*s.v*dt)>-260&&s.x<W+260);
@@ -178,7 +170,7 @@ let sink=0;
 function hit(){
   lives--;showLives();shake=calm.matches?0:1;
   if(lives>0){inv=1.9;return}
-  mode='over';held.clear();windTo=0;gust=0;nextGust=9;sink=26;$('toast').classList.remove('on');
+  mode='over';held.clear();windTo=0;gust=0;nextGust=9;sink=26;
   const s=Math.floor(t*10)/10,rec=s>best;if(rec){best=s;try{localStorage.setItem('yukiyoke-kame-best',s)}catch{}}
   setTimeout(()=>{if(mode==='over')panel('雪にうもれました',`よけた雪 ${dodged}個。${rec?'最高記録です。':`最高記録は ${best.toFixed(1)}秒。`}`,'もう一度',s)},900);
 }
@@ -257,8 +249,8 @@ function panel(head,text,go,score){
   $('result').hidden=score==null;if(score!=null){$('result').textContent=score.toFixed(1);const s=document.createElement('small');s.textContent='秒';$('result').append(s)}
   $('panel').hidden=false;$('go').disabled=mode==='over';if(mode==='over')setTimeout(()=>$('go').disabled=false,500)}
 function start(){
-  mode='play';t=0;lives=LIVES;dodged=0;inv=0;hide=0;spawn=0;stage=0;wind=windTo=gust=0;nextGust=rnd(8,12);snow=snow.filter(s=>s.y<G*.35);hgt.fill(0);x=W/2;vx=0;ty=ground(x);sink=0;held.clear();
-  $('time').textContent='0';$('stage').textContent=STAGES[0][1];showLives();$('hud').hidden=false;$('panel').hidden=true}
+  mode='play';t=0;lives=LIVES;dodged=0;inv=0;hide=0;spawn=0;wind=windTo=gust=0;nextGust=rnd(8,12);snow=snow.filter(s=>s.y<G*.35);hgt.fill(0);x=W/2;vx=0;ty=ground(x);sink=0;held.clear();
+  $('time').textContent='0';showLives();$('hud').hidden=false;$('panel').hidden=true}
 function pause(){if(mode!=='play')return;mode='pause';held.clear();keys.clear();panel('ひと休み',`いま ${Math.floor(t)}秒。続きから遊べます。`,'つづける')}
 function resume(){mode='play';$('panel').hidden=true;$('hud').hidden=false}
 $('go').onclick=()=>mode==='pause'?resume():start();$('again').onclick=start;$('pause').onclick=pause;
@@ -281,7 +273,7 @@ function boot(d){
   size();ty=ground(x);showLives();const sizeWatch=new ResizeObserver(size);sizeWatch.observe(cv);
   for(let i=0;i<150;i++)step(.03);
   if(best)$('text').textContent+=` 最高記録は ${best.toFixed(1)}秒。`;
-  if(d&&d.live){start();({t,lives,dodged}=d);x=d.at*W;STAGES.forEach(([a],i)=>{if(t>=a)stage=i});$('stage').textContent=STAGES[stage][1];$('time').textContent=Math.floor(t);showLives();pause()}
+  if(d&&d.live){start();({t,lives,dodged}=d);x=d.at*W;$('time').textContent=Math.floor(t);showLives();pause()}
   requestAnimationFrame(frame)}
 window.claude?.hot?.snapshot?.(()=>({live:mode==='play'||mode==='pause',t,lives,dodged,at:x/W}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
